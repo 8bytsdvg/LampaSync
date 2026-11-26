@@ -8,6 +8,7 @@ async function fakeFetch(url, o) {
   o = o || { method: 'GET', headers: {} };
   if (url.endsWith('/gists?per_page=100')) { gh.calls.push('LIST'); return { ok: true, json: async () => gh.list || [] }; }
   if (url.endsWith('/gists') && o.method === 'POST') { gh.calls.push('CREATE'); gh.list = [{ id: 'g', public: false, description: JSON.parse(o.body).description }]; return { ok: true, json: async () => ({ id: 'g' }) }; }
+  if (url.endsWith('/echo')) { if (gh.tsUp && url.startsWith('http://pc:8090')) return { ok: true }; throw new Error('down'); }
   if (url.endsWith('/viewed')) return { ok: true, text: async () => JSON.stringify(gh.viewed || []) };
   if (url.startsWith('raw:')) return { ok: true, text: async () => gh.raw[url] };
   if (gh.status) { gh.calls.push(o.method + '!' + gh.status); return { status: gh.status, ok: false, headers: { get: () => null } }; }
@@ -44,7 +45,7 @@ function device(name, localTimeline, key, history) {
     Favorite: { get: () => store.__history || [], listener: { follow: (ev, fn) => (L.fav = fn) } }, Select: { show() {} }, InteractionCategory: function () {}
   };
   vm.createContext(ctx);
-  vm.runInContext(code.replace("  if (window.appready) start();", "  globalThis.__t = { pollIina: pollIina, backfillHistory: backfillHistory, removeFromWatched: removeFromWatched, cycle: cycle, pins: pins, allLast: allLast, playPinned: playPinned, setFlag: setFlag, libList: libList, markWatched: markWatched };\n  if (window.appready) start();"), ctx);
+  vm.runInContext(code.replace("  if (window.appready) start();", "  globalThis.__t = { pollIina: pollIina, backfillHistory: backfillHistory, removeFromWatched: removeFromWatched, cycle: cycle, pins: pins, allLast: allLast, playPinned: playPinned, setFlag: setFlag, libList: libList, markWatched: markWatched, checkTorrServer: checkTorrServer };\n  if (window.appready) start();"), ctx);
   return { name, store, L, t: ctx.__t, Lampa: ctx.Lampa };
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -201,4 +202,15 @@ ok('27 no duration yet: timecode untouched', im.store.file_view.ep.percent === 1
 gh.viewed.push({ hash: 'hh', file_index: 100073, timecode: 3300 });
 await im.t.pollIina();
 ok('28 duration from IINA fixes percent of finished episode', im.store.file_view.ep.percent === 95 && im.store.file_view.ep.duration === 3300);
+// 29: TorrServer — компьютер, если отвечает, иначе сервер на этом устройстве
+const ts = device('ts', {});
+ts.store.torrserver_url = 'pc:8090'; ts.store.torrserver_url_two = '127.0.0.1:8090';
+gh.tsUp = true; await ts.t.checkTorrServer();
+ok('29 PC up -> main link', (ts.store.torrserver_use_link ?? 'one') === 'one');
+gh.tsUp = false; await ts.t.checkTorrServer();
+ok('29b PC down -> local link', ts.store.torrserver_use_link === 'two');
+gh.tsUp = true; await ts.t.checkTorrServer();
+ok('29c PC back -> main link again', ts.store.torrserver_use_link === 'one');
+delete ts.store.torrserver_url_two; ts.store.torrserver_use_link = 'two'; await ts.t.checkTorrServer();
+ok('29d one link only -> untouched', ts.store.torrserver_use_link === 'two');
 process.exit(0);

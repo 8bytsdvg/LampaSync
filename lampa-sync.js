@@ -12,7 +12,7 @@
  */
 (function () {
   'use strict';
-  var VERSION = '1.4.3';
+  var VERSION = '1.4.4';
 
   function newerVersion(a, b) {
     var x = String(a).split('.'), y = String(b).split('.');
@@ -1280,6 +1280,27 @@
     return changed;
   }
 
+  // ---- TorrServer: основной, если отвечает, иначе дополнительный ----
+  // Основная ссылка — сервер на компьютере, дополнительная — на этом устройстве (127.0.0.1:8090).
+  // Работает, только когда заданы обе ссылки и они разные.
+  function checkTorrServer() {
+    var one = Lampa.Storage.get('torrserver_url', '') + '', two = Lampa.Storage.get('torrserver_url_two', '') + '';
+    if (!one || !two || one === two) return Promise.resolve();
+    var base = (/^https?:\/\//.test(one) ? one : 'http://' + one).replace(/\/+$/, '');
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 2000);
+    return fetch(base + '/echo', ctl ? { signal: ctl.signal } : {})
+      .then(function (r) { return !!r.ok; }, function () { return false; })
+      .then(function (up) {
+        clearTimeout(timer);
+        var want = up ? 'one' : 'two';
+        if (Lampa.Storage.get('torrserver_use_link', 'one') !== want) {
+          Lampa.Storage.set('torrserver_use_link', want);
+          log('torrserver ->', want, up ? one : two);
+        }
+      });
+  }
+
   // ---- Рекомендуемые настройки (как на нашем ТВ и Маке) ----
   var EXTRA_PLUGINS = [
     { url: 'https://nb557.github.io/plugins/online_mod.js', name: 'online_mod' },
@@ -1369,6 +1390,7 @@
     setupIina();
     connect(false);
     autoUpdateCheck();
+    checkTorrServer();
     // Пока Лампа на экране — проверка каждые 20 с (условный запрос: без изменений это почти бесплатно).
     // На Маке время из IINA читается из TorrServer каждые 10 с, даже в фоне.
     var ticks = 0;
@@ -1376,9 +1398,11 @@
       ticks++;
       if (Lampa.Platform.macOS && Lampa.Platform.macOS()) pollIina();
       if (!document.hidden && ticks % 2 === 0 && cfg) pull();
+      // shortcut: компьютер выключили — Лампа узнает об этом в течение 30 с; если мешает, проверять перед запуском раздачи
+      if (!document.hidden && ticks % 3 === 0) checkTorrServer();
     }, 10000);
     // После возврата в Лампу (выход из плеера) 15 с пишем таймкоды сразу, без паузы в 30 с
-    function back() { urgentUntil = Date.now() + 15000; pollIina(); pull(); }
+    function back() { urgentUntil = Date.now() + 15000; pollIina(); pull(); checkTorrServer(); }
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) back(); else push();
     });

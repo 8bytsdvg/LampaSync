@@ -83,6 +83,10 @@ curl https://purge.jsdelivr.net/gh/8bytsdvg/LampaSync@main/lampa-sync.js
 3. В `lampa-sync.js` расширьте условия: `setupIina()` и `pollIina()` сейчас работают только при `Lampa.Platform.macOS()`. Добавьте свою платформу (`Lampa.Platform.desktop()`), а запуск плеера — через `player_nw_path` или собственный обработчик `Lampa.Player.listener 'create'`.
 4. Добавьте проверку в `tests/sync.test.mjs`.
 
+## Автопереключение TorrServer
+
+`checkTorrServer()`: если заданы `torrserver_url` и `torrserver_url_two` (разные), делает `GET <основная>/echo` с таймаутом 2 с и ставит `torrserver_use_link` = `one` (ответил) или `two`. Вызывается при старте, каждые 30 с пока страница видима и в `back()` (возврат из плеера).
+
 ## Правила для изменений
 
 - Сохраняйте ключи хранилища (`gsync_*`, имена файлов Gist) — на них уже работают устройства пользователей. Новые данные — новый файл в `MAPS` с полем `updated`.
